@@ -18,6 +18,10 @@ from photo_storage import photo_response
 app = create_app('admin_templates', 'cgu_admin_session')
 limiter = Limiter(get_remote_address, app=app, default_limits=[], storage_uri='memory://')
 
+# 公告逾期天數（測試時可在 .env／Render 設 OVERDUE_DAYS=5）與延長天數
+OVERDUE_DAYS = int(os.environ.get('OVERDUE_DAYS', '30'))
+EXTEND_DAYS = int(os.environ.get('EXTEND_DAYS', '15'))
+
 SIGNATURE = '\n— CGU LostFound+ 長庚大學失物招領系統（系統自動寄送，請勿直接回信）'
 
 
@@ -88,6 +92,7 @@ def admin():
         reports=LostReport.query.order_by(LostReport.id.desc()).all(),
         notifications=Notification.query.order_by(Notification.id.desc()).limit(200).all(),
         smtp_ready=smtp_configured(), threshold=MATCH_THRESHOLD,
+        overdue_days=OVERDUE_DAYS, extend_days=EXTEND_DAYS,
     )
 
 
@@ -292,7 +297,7 @@ def check_overdue():
         abort(400)
     count = 0
     for item in FoundItem.query.filter_by(status='已公告').all():
-        if item.published_at and (today - item.published_at).days > (45 if item.extended else 30):
+        if item.published_at and (today - item.published_at).days > (OVERDUE_DAYS + (EXTEND_DAYS if item.extended else 0)):
             item.status = '逾期'
             notify('管理員', f'物品 {item.code} 已逾期，請處理')
             count += 1

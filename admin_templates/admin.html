@@ -114,7 +114,7 @@
               {% elif i.status == '逾期' and not i.extended %}
                 <form method="post" action="{{ url_for('review_item', item_id=i.id, action='extend') }}">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                  <button class="btn btn-sm btn-warning">延長 15 天（提案）</button>
+                  <button class="btn btn-sm btn-warning">延長 {{ extend_days }} 天（提案）</button>
                 </form>
               {% endif %}
             </td>
@@ -246,7 +246,7 @@
         <input class="form-control" type="datetime-local" name="test_date">
         <button class="btn btn-warning text-nowrap">執行每日檢查</button>
       </form>
-      <p class="small text-muted mt-2">空白代表現在時間；30 天及延長 15 天是待確認的提案。</p>
+      <p class="small text-muted mt-2">空白代表現在時間；目前設定公告超過 {{ overdue_days }} 天未認領即逾期，可延長 {{ extend_days }} 天（待確認的提案）。</p>
       {% set overdue = items | selectattr('status', 'equalto', '逾期') | list %}
       {% if overdue %}
         <h5 class="mt-3">目前逾期物品</h5>

@@ -9,6 +9,9 @@
     SMTP_FROM_NAME  寄件人顯示名稱，預設 CGU LostFound+
     SMTP_SECURITY   starttls（預設）／ssl／none
     SMTP_TIMEOUT    連線逾時秒數，預設 15
+
+    BREVO_API_KEY   選填。設定後改用 Brevo 的 HTTPS API 寄信（不走 SMTP port），
+                    適合 Render 等擋 SMTP 的免費主機；寄件地址沿用 SMTP_FROM。
 """
 import os
 import re
@@ -34,7 +37,29 @@ def is_valid_email(value):
 
 
 def smtp_configured():
-    return bool(os.environ.get("SMTP_HOST", "").strip())
+    return bool(os.environ.get("SMTP_HOST", "").strip() or os.environ.get("BREVO_API_KEY", "").strip())
+
+
+def _send_via_brevo(to, subject, body, sender, sender_name, timeout):
+    import json
+    import urllib.error
+    import urllib.request
+    payload = {"sender": {"name": sender_name, "email": sender}, "to": [{"email": to}],
+               "subject": subject, "textContent": body}
+    req = urllib.request.Request(
+        "https://api.brevo.com/v3/smtp/email", data=json.dumps(payload).encode("utf-8"), method="POST",
+        headers={"api-key": os.environ["BREVO_API_KEY"].strip(), "Content-Type": "application/json",
+                 "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            if 200 <= resp.status < 300:
+                return True, "已寄出（Brevo）"
+            return False, f"Brevo 回應 {resp.status}"
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", "replace")[:300]
+        return False, f"Brevo 寄信失敗 HTTP {exc.code}: {detail}"
+    except OSError as exc:
+        return False, f"Brevo 連線失敗：{exc}"[:300]
 
 
 def send_email(to, subject, body, html=None):
@@ -48,8 +73,9 @@ def send_email(to, subject, body, html=None):
         return False, "收件者不是合法 Email"
 
     host = os.environ.get("SMTP_HOST", "").strip()
-    if not host:
-        return False, "尚未設定 SMTP_HOST，未實際寄出"
+    use_brevo = bool(os.environ.get("BREVO_API_KEY", "").strip())
+    if not host and not use_brevo:
+        return False, "尚未設定 SMTP_HOST 或 BREVO_API_KEY，未實際寄出"
 
     port = int(os.environ.get("SMTP_PORT", "587"))
     user = os.environ.get("SMTP_USER", "").strip()
@@ -64,6 +90,9 @@ def send_email(to, subject, body, html=None):
 
     # 主旨與內文不可含換行注入
     subject = " ".join((subject or "CGU LostFound+ 通知").splitlines())
+
+    if use_brevo:
+        return _send_via_brevo(to, subject, body, sender, sender_name, timeout)
 
     msg = EmailMessage()
     msg["Subject"] = subject

@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from common import create_app
 from mailer import smtp_configured
-from matcher import MATCH_THRESHOLD, ai_enabled, ai_self_test, find_matches, match
+from matcher import MATCH_THRESHOLD, find_matches, match
 from models import (PUBLIC_STATUSES, Claim, FoundItem, LostReport, MatchRecord, Notification, db,
                     dispatch_notifications, item_block, match_mail_body, notify)
 from photo_storage import photo_response
@@ -87,7 +87,7 @@ def admin():
         claims=claims, positions=positions,
         reports=LostReport.query.order_by(LostReport.id.desc()).all(),
         notifications=Notification.query.order_by(Notification.id.desc()).limit(200).all(),
-        smtp_ready=smtp_configured(), threshold=MATCH_THRESHOLD, ai_ready=ai_enabled(),
+        smtp_ready=smtp_configured(), threshold=MATCH_THRESHOLD,
     )
 
 
@@ -300,14 +300,6 @@ def check_overdue():
     dispatch_notifications()
     flash(f'逾期檢查完成：{count} 筆已標記逾期。', 'success')
     return back('overdue')
-
-
-@app.route('/admin/ai-test', methods=['POST'])
-def ai_test():
-    require_admin()
-    ok, message = ai_self_test()
-    flash(message, 'success' if ok else 'danger')
-    return back('items')
 
 
 @app.route('/admin/notifications/retry', methods=['POST'])

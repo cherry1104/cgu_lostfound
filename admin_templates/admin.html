@@ -81,12 +81,7 @@
     {# ======================= 拾獲登記審核 ======================= #}
     <section class="tab-pane fade panel {{ 'show active' if tab == 'items' }}" id="pane-items" role="tabpanel">
       <h3>拾獲登記</h3>
-      <p class="small text-muted">按下「核可公告」後，系統會自動掃描所有「協尋中」的協尋單，總吻合度達 {{ threshold }}% 者自動寄信通知失主。
-        AI 語意比對：{% if ai_ready %}<span class="badge bg-success">已啟用（Groq）</span>{% else %}<span class="badge bg-secondary">未設定，僅用規則比對</span>{% endif %}</p>
-      <form method="post" action="{{ url_for('ai_test') }}" class="mb-3">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button class="btn btn-sm btn-outline-primary">測試 AI 連線</button>
-      </form>
+      <p class="small text-muted">按下「核可公告」後，系統會自動掃描所有「協尋中」的協尋單，總吻合度達 {{ threshold }}% 者自動寄信通知失主。</p>
       <div class="table-responsive">
         <table class="table table-striped">
           <tr><th>編號</th><th>名稱／地點</th><th>狀態</th><th style="width:300px">操作</th></tr>

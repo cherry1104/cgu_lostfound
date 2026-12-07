@@ -3,9 +3,10 @@ import time
 from pathlib import Path
 
 from dotenv import load_dotenv
-from flask import Flask
+from flask import Flask, flash, redirect, request
 from flask_wtf.csrf import CSRFProtect
 from sqlalchemy.engine import URL
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from models import db, upgrade_schema
 
@@ -60,6 +61,21 @@ def create_app(template_folder, cookie_name):
         SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "0") == "1",
         SQLALCHEMY_ENGINE_OPTIONS={"pool_pre_ping": True},
     )
+
+    # Render 等平台在前面有一層代理：讀取 X-Forwarded-For，才能辨識每位使用者的真實 IP
+    #（否則所有人共用同一個送出次數限制）
+    if os.environ.get("TRUST_PROXY", "1") == "1":
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
+
+    @app.errorhandler(413)
+    def too_large(_error):
+        flash("檔案太大：照片請小於 5MB。", "danger")
+        return redirect(request.referrer or "/")
+
+    @app.errorhandler(429)
+    def too_many(_error):
+        flash("操作太頻繁，請稍後再試。", "warning")
+        return redirect(request.referrer or "/")
 
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 

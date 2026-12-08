@@ -66,9 +66,20 @@ def cleanup_photo(filename):
         app.logger.warning("清理未完成登記的雲端照片失敗")
 
 
+DATE_FORMATS = ('%Y-%m-%d', '%Y/%m/%d', '%Y.%m.%d', '%Y%m%d', '%m/%d/%Y')
+
+
 def parse_date(value):
+    """接受 2026-12-05、2026/12/05、2026.12.05、20261205 等寫法；空白回傳 None。"""
     value = (value or '').strip()
-    return datetime.strptime(value, '%Y-%m-%d').date() if value else None
+    if not value:
+        return None
+    for fmt in DATE_FORMATS:
+        try:
+            return datetime.strptime(value, fmt).date()
+        except ValueError:
+            continue
+    raise ValueError(value)
 
 
 def search_items():
@@ -83,15 +94,24 @@ def search_items():
         query = query.filter_by(category=category)
     if location:
         query = query.filter(FoundItem.location.contains(location))
-    try:
-        start, end = parse_date(request.args.get('start')), parse_date(request.args.get('end'))
-        if start:
-            query = query.filter(FoundItem.found_at >= datetime.combine(start, datetime.min.time()))
-        if end:
-            query = query.filter(FoundItem.found_at < datetime.combine(end + timedelta(days=1), datetime.min.time()))
-    except ValueError:
-        flash('日期格式錯誤', 'warning')
-    return query.order_by(FoundItem.id.desc()).all()
+    start = end = None
+    for key in ('start', 'end'):
+        try:
+            value = parse_date(request.args.get(key))
+        except ValueError:
+            flash(f'日期「{request.args.get(key)}」看不懂，請用日曆選擇或寫成 2026-12-05；此日期條件已略過。', 'warning')
+            continue
+        if key == 'start':
+            start = value
+        else:
+            end = value
+    if start and end and end < start:
+        start, end = end, start
+    if start:
+        query = query.filter(FoundItem.found_at >= datetime.combine(start, datetime.min.time()))
+    if end:
+        query = query.filter(FoundItem.found_at < datetime.combine(end + timedelta(days=1), datetime.min.time()))
+    return query.order_by(FoundItem.found_at.desc(), FoundItem.id.desc()).all()
 
 
 def render_public(active='list', **ctx):
@@ -219,7 +239,10 @@ def lost():
 
 @app.route('/lost/result/<token>')
 def lost_result(token):
-    report = LostReport.query.filter_by(token=token).first_or_404()
+    report = LostReport.query.filter_by(token=token).first()
+    if report is None:
+        flash('找不到這張協尋單（連結可能已失效或資料已清除）。', 'info')
+        return redirect(url_for('home'))
     records = [m for m in report.matches if m.item.status in PUBLIC_STATUSES]
     return render_public('result', report=report, records=records)
 
@@ -237,9 +260,11 @@ def uploaded(filename):
 
 @app.route('/item/<int:item_id>')
 def detail(item_id):
-    item = db.get_or_404(FoundItem, item_id)
-    if item.status not in PUBLIC_STATUSES:
-        abort(404)
+    item = db.session.get(FoundItem, item_id)
+    if item is None or item.status not in PUBLIC_STATUSES:
+        # 信件裡的連結可能指向已被認領、已下架或資料已清除的物品：顯示說明而不是 404
+        flash('這件物品目前不在公告中（可能已被認領、正在等待領取或已下架）。', 'info')
+        return redirect(url_for('home'))
     pending = Claim.query.filter_by(item_id=item.id, status='審核中').first()
     waiting = Claim.query.filter_by(item_id=item.id, status='候補中').count()
     return render_public('detail', item=item, pending=pending, waiting=waiting)

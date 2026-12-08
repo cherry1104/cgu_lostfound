@@ -69,7 +69,8 @@ def delete_photo(filename):
         return None
     return get_bucket().remove([filename])
 
-def photo_response(filename, blurred=False):
+def photo_response(filename, blurred=False, mosaic=False):
+    """blurred：前台模糊預覽；mosaic：證件／錢包改用粗馬賽克，避免看出姓名、證號。"""
     from io import BytesIO
 
     from flask import abort, send_file
@@ -88,9 +89,15 @@ def photo_response(filename, blurred=False):
             with Image.open(BytesIO(data)) as image:
                 preview = image.convert("RGB")
                 preview.thumbnail((400, 400))
-                preview = preview.filter(
-                    ImageFilter.GaussianBlur(radius=12)
-                )
+                if mosaic:
+                    small = preview.resize((max(1, preview.width // 24), max(1, preview.height // 24)),
+                                           Image.BILINEAR)
+                    preview = small.resize(preview.size, Image.NEAREST).filter(
+                        ImageFilter.GaussianBlur(radius=4))
+                else:
+                    preview = preview.filter(
+                        ImageFilter.GaussianBlur(radius=12)
+                    )
 
                 buffer = BytesIO()
                 preview.save(buffer, "JPEG", quality=80)

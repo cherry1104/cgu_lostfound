@@ -244,5 +244,7 @@ def match_mail_body(report, results):
         lines.append('')
     lines += ['若確認是您的物品，請開啟物品頁面提出認領申請，並提供兩項物品特徵供管理員核對。',
               '前台照片為模糊處理，實際物品以現場核對為準。', '',
+              f'查看所有比對結果：{public_url(f"/lost/result/{report.token}")}',
+              '若已經找到東西、不需要再收到通知，請在上面的頁面按「取消協尋」。', '',
               '— CGU LostFound+ 長庚大學失物招領系統（系統自動寄送，請勿直接回信）']
     return '\n'.join(lines)

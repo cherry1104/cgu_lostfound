@@ -174,7 +174,8 @@ def report_confirm_body(report, results):
     return (f'{report.owner} 您好：\n\n'
             f'您的協尋單 {report.code}（{report.core_name}）已建立，狀態：協尋中。\n'
             f'目前沒有吻合度達 {MATCH_THRESHOLD}% 的已公告物品；之後只要有新物品經管理員核可公告且吻合，'
-            f'系統會自動寄信通知您。\n\n協尋結果頁：{public_url(url_for("lost_result", token=report.token))}\n\n'
+            f'系統會自動寄信通知您。\n\n協尋結果頁：{public_url(url_for("lost_result", token=report.token))}\n'
+            '（找到東西後，可在這個頁面按「取消協尋」，之後就不會再收到通知。）\n\n'
             '— CGU LostFound+ 長庚大學失物招領系統（系統自動寄送，請勿直接回信）')
 
 
@@ -245,6 +246,30 @@ def lost_result(token):
         return redirect(url_for('home'))
     records = [m for m in report.matches if m.item.status in PUBLIC_STATUSES]
     return render_public('result', report=report, records=records)
+
+
+@app.route('/lost/result/<token>/cancel', methods=['POST'])
+@limiter.limit('10 per hour')
+def lost_cancel(token):
+    """失主自行取消協尋：持有結果頁網址（含隨機代碼）即視為本人。"""
+    report = LostReport.query.filter_by(token=token).first()
+    if report is None:
+        flash('找不到這張協尋單（連結可能已失效或資料已清除）。', 'info')
+        return redirect(url_for('home'))
+    if report.status != '協尋中':
+        flash(f'這張協尋單目前狀態為「{report.status}」，不需要再取消。', 'info')
+        return redirect(url_for('lost_result', token=token))
+    report.status = '已取消'
+    notify(report.email,
+           f'{report.owner} 您好：\n\n您的協尋單 {report.code}（{report.core_name}）已取消，'
+           '系統之後不會再寄送比對通知給您。\n若是誤按取消，請聯絡生輔組協助重新開啟。\n\n'
+           '— CGU LostFound+ 長庚大學失物招領系統（系統自動寄送，請勿直接回信）',
+           subject=f'【CGU LostFound+】協尋單 {report.code} 已取消')
+    notify('管理員', f'失主已自行取消協尋單 {report.code}（{report.core_name}）')
+    db.session.commit()
+    dispatch_notifications()
+    flash('已取消協尋，之後不會再寄送比對通知。恭喜你找回東西！', 'success')
+    return redirect(url_for('lost_result', token=token))
 
 
 # ---------------------------------------------------------------------------

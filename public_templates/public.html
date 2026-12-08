@@ -225,7 +225,16 @@
       <h2>協尋比對結果</h2>
       <p>協尋單 <strong>{{ report.code }}</strong>｜{{ report.core_name }}
         {% if report.color %}｜{{ report.color }}{% endif %}{% if report.brand %}｜{{ report.brand }}{% endif %}
-        ｜狀態：<span class="badge bg-warning text-dark">{{ report.status }}</span></p>
+        ｜狀態：<span class="badge {{ 'bg-warning text-dark' if report.status == '協尋中' else 'bg-secondary' }}">{{ report.status }}</span></p>
+      {% if report.status == '協尋中' %}
+        <form method="post" action="{{ url_for('lost_cancel', token=report.token) }}" class="mb-3"
+              onsubmit="return confirm('確定要取消協尋嗎？取消後系統不會再寄送比對通知。');">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-sm btn-outline-danger">我已經找到了，取消協尋</button>
+        </form>
+      {% else %}
+        <div class="alert alert-secondary py-2">這張協尋單已{{ '取消' if report.status == '已取消' else '結案' }}，系統不會再寄送比對通知。</div>
+      {% endif %}
       <p class="small text-muted">請收藏本頁網址以便日後查看。總吻合度門檻 {{ threshold }}%，綜合名稱階層、顏色、品牌、特徵、地點、時間與照片輪廓計算。</p>
 
       {% for m in records %}

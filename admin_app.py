@@ -277,7 +277,7 @@ def manage_report(report_id, action):
     elif action == 'close' and report.status == '協尋中':
         report.status = '已結案'
         db.session.commit()
-    elif action == 'reopen' and report.status == '已結案':
+    elif action == 'reopen' and report.status in ('已結案', '已取消'):
         report.status = '協尋中'
         db.session.commit()
     else:

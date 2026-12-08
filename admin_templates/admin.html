@@ -7,18 +7,22 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <style>
     body{font-family:'Microsoft JhengHei',sans-serif;background:#f0f3f8;color:#183153}
-    main{max-width:1150px;margin:auto}
+    main{max-width:1200px;margin:auto}
     .panel{background:white;padding:24px;border-radius:12px;margin-top:24px}
     .tab-pane.panel{margin-top:0;border-radius:0 0 12px 12px}
     .nav-tabs{margin-top:24px}
     .nav-tabs .nav-link{color:#222c42}
     .nav-tabs .nav-link.active{font-weight:bold}
     .navbar{background:#222c42}
-    .admin-photo{width:96px;height:80px;object-fit:cover;border-radius:4px}
+    .admin-photo{width:72px;height:60px;object-fit:cover;border-radius:4px}
     .inline-form{display:flex;gap:4px;margin-bottom:4px;align-items:center}
-    .inline-form input[type=text],.inline-form input:not([type]){min-width:0;flex:1}
+    .inline-form input:not([type=number]):not([type=hidden]),.inline-form select{min-width:0;flex:1}
     pre.mail{white-space:pre-wrap;font-family:inherit;font-size:.85rem;margin:0}
     td{vertical-align:middle}
+    .stat{background:#f6f8fb;border-radius:10px;padding:16px;text-align:center}
+    .stat .num{font-size:2rem;font-weight:bold}
+    .bar{height:14px;background:#4e7ad6;border-radius:3px}
+    .bar.lost{background:#e0a030}
   </style>
 </head>
 <body>
@@ -59,6 +63,7 @@
   {% set pending_items = items | selectattr('status', 'equalto', '待審核') | list %}
   {% set active_claims = claims | selectattr('status', 'in', ['審核中', '候補中', '已核准']) | list %}
   {% set open_reports = reports | selectattr('status', 'equalto', '協尋中') | list %}
+  {% set overdue = items | selectattr('status', 'equalto', '逾期') | list %}
   {% set failed_notes = notifications | selectattr('status', 'equalto', '寄送失敗') | list %}
 
   <ul class="nav nav-tabs" role="tablist">
@@ -66,7 +71,8 @@
         ('items', '拾獲登記審核', pending_items|length),
         ('claims', '認領與候補', active_claims|length),
         ('reports', '失主協尋單', open_reports|length),
-        ('overdue', '逾期檢查', 0),
+        ('daily', '每日排程', overdue|length),
+        ('stats', '統計', 0),
         ('notifications', '通知紀錄', failed_notes|length)] %}
       <li class="nav-item">
         <button class="nav-link {{ 'active' if tab == key }}" data-bs-toggle="tab" data-bs-target="#pane-{{ key }}" type="button" role="tab">
@@ -81,21 +87,27 @@
     {# ======================= 拾獲登記審核 ======================= #}
     <section class="tab-pane fade panel {{ 'show active' if tab == 'items' }}" id="pane-items" role="tabpanel">
       <h3>拾獲登記</h3>
-      <p class="small text-muted">按下「核可公告」後，系統會自動掃描所有「協尋中」的協尋單，總吻合度達 {{ threshold }}% 者自動寄信通知失主。</p>
+      <p class="small text-muted">按下「核可公告」後，系統會自動掃描所有「協尋中」的協尋單，總吻合度達 {{ threshold }}% 者自動寄信通知失主。
+        證件、錢包類別在前台會以馬賽克照片顯示，持有人姓名只顯示頭尾兩字。</p>
       <div class="table-responsive">
         <table class="table table-striped">
-          <tr><th>編號</th><th>名稱／地點</th><th>狀態</th><th style="width:300px">操作</th></tr>
+          <tr><th>編號</th><th>名稱／地點</th><th>狀態</th><th style="width:330px">操作</th></tr>
           {% for i in items %}
           <tr>
             <td>{{ i.code }}</td>
             <td>
-              <div class="d-flex">
-                <img class="admin-photo me-2" src="{{ url_for('uploaded', filename=i.image) }}" alt="物品照片">
+              <div class="d-flex gap-2">
+                <div class="d-flex flex-column gap-1">
+                  {% for img in i.images %}<a href="{{ url_for('uploaded', filename=img) }}" target="_blank"><img class="admin-photo" src="{{ url_for('uploaded', filename=img) }}" alt="物品照片"></a>{% endfor %}
+                </div>
                 <div>
                   <strong>{{ i.name }}</strong>／{{ i.location }}
-                  <div class="small">{{ i.category }}{% if i.color %}｜{{ i.color }}{% endif %}{% if i.brand %}｜{{ i.brand }}{% endif %}｜拾獲：{{ i.found_at.strftime('%Y-%m-%d %H:%M') }}｜拾獲者：{{ i.finder }}</div>
-                  <div class="small text-muted">{{ i.description }}</div>
+                  <div class="small">{{ i.category }}{% if i.color %}｜{{ i.color }}{% endif %}{% if i.brand %}｜{{ i.brand }}{% endif %}
+                    {% if i.holder_name %}｜持有人：{{ i.holder_name }}（前台顯示 {{ i.masked_holder }}）{% endif %}</div>
+                  <div class="small">拾獲：{{ i.found_at.strftime('%Y-%m-%d %H:%M') }}｜拾獲者：{{ i.finder }}{% if i.storage %}｜存放：{{ i.storage }}{% endif %}</div>
+                  {% if i.description %}<div class="small text-muted">{{ i.description }}</div>{% endif %}
                   {% if i.review_note %}<div class="small text-danger">退回理由：{{ i.review_note }}</div>{% endif %}
+                  {% if i.disposal %}<div class="small text-secondary">處置：{{ i.disposal }}{% if i.disposal_note %}（{{ i.disposal_note }}）{% endif %}</div>{% endif %}
                 </div>
               </div>
             </td>
@@ -104,19 +116,54 @@
               {% if i.status == '待審核' %}
                 <form class="inline-form" method="post" action="{{ url_for('review_item', item_id=i.id, action='publish') }}">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                  <button class="btn btn-sm btn-success">核可公告＋智慧比對</button>
+                  <input class="form-control form-control-sm" name="storage" value="{{ default_storage }}" title="存放／領取地點">
+                  <button class="btn btn-sm btn-success text-nowrap">核可公告＋比對</button>
                 </form>
                 <form class="inline-form" method="post" action="{{ url_for('review_item', item_id=i.id, action='reject') }}">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   <input class="form-control form-control-sm" name="reason" placeholder="退回理由" required>
                   <button class="btn btn-sm btn-danger text-nowrap">退回</button>
                 </form>
-              {% elif i.status == '逾期' and not i.extended %}
-                <form method="post" action="{{ url_for('review_item', item_id=i.id, action='extend') }}">
+              {% endif %}
+              {% if i.status == '逾期' and not i.extended %}
+                <form class="inline-form" method="post" action="{{ url_for('review_item', item_id=i.id, action='extend') }}">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   <button class="btn btn-sm btn-warning">延長 {{ extend_days }} 天（提案）</button>
                 </form>
               {% endif %}
+              {% if i.status in ['逾期', '已公告'] %}
+                <form class="inline-form" method="post" action="{{ url_for('review_item', item_id=i.id, action='dispose') }}"
+                      onsubmit="return confirm('確定要處置 {{ i.code }} 嗎？處置後前台不再顯示。');">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <select class="form-select form-select-sm" name="method">
+                    {% for m in disposal_methods %}<option>{{ m }}</option>{% endfor %}
+                  </select>
+                  <input class="form-control form-control-sm" name="note" placeholder="備註（選填）">
+                  <button class="btn btn-sm btn-outline-secondary text-nowrap">處置</button>
+                </form>
+              {% endif %}
+              <details class="mb-1">
+                <summary class="small">編輯資料</summary>
+                <form method="post" action="{{ url_for('review_item', item_id=i.id, action='edit') }}" class="row g-1 mt-1">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <div class="col-12"><input class="form-control form-control-sm" name="name" value="{{ i.name }}" placeholder="物品名稱" required></div>
+                  <div class="col-6"><select class="form-select form-select-sm" name="category">
+                    {% for c in categories %}<option {% if c == i.category %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></div>
+                  <div class="col-6"><input class="form-control form-control-sm" name="color" value="{{ i.color or '' }}" placeholder="顏色"></div>
+                  <div class="col-6"><input class="form-control form-control-sm" name="brand" value="{{ i.brand or '' }}" placeholder="品牌／品種"></div>
+                  <div class="col-6"><input class="form-control form-control-sm" name="holder_name" value="{{ i.holder_name or '' }}" placeholder="證件上的姓名"></div>
+                  <div class="col-6"><input class="form-control form-control-sm" name="location" value="{{ i.location }}" placeholder="拾獲地點" required></div>
+                  <div class="col-6"><input class="form-control form-control-sm" type="datetime-local" name="found_at" value="{{ i.found_at.strftime('%Y-%m-%dT%H:%M') }}" required></div>
+                  <div class="col-12"><input class="form-control form-control-sm" name="storage" value="{{ i.storage or '' }}" placeholder="存放／領取地點"></div>
+                  <div class="col-12"><textarea class="form-control form-control-sm" name="description" placeholder="描述">{{ i.description }}</textarea></div>
+                  <div class="col-12"><button class="btn btn-sm btn-primary">儲存修改</button></div>
+                </form>
+              </details>
+              <form method="post" action="{{ url_for('review_item', item_id=i.id, action='delete') }}"
+                    onsubmit="return confirm('確定要永久刪除 {{ i.code }} 嗎？照片、認領申請與比對紀錄都會一併刪除，無法復原。');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-sm btn-link text-danger p-0">刪除</button>
+              </form>
             </td>
           </tr>
           {% else %}
@@ -129,7 +176,7 @@
     {# ======================= 認領與候補管理 ======================= #}
     <section class="tab-pane fade panel {{ 'show active' if tab == 'claims' }}" id="pane-claims" role="tabpanel">
       <h3>認領申請與候補名單</h3>
-      <p class="small text-muted">同一物品可有多筆申請：第一位為「審核中」，其餘依送出順序「候補中」。駁回審核中的申請時，系統會自動把第一順位候補遞補為審核中並寄信通知；沒有候補時物品改回「已公告」。</p>
+      <p class="small text-muted">申請人確認 Email 後申請才成立（「待驗證」的不用處理）。駁回審核中的申請時，系統會自動遞補第一順位候補；核准後須在 {{ pickup_days }} 天內領取，逾期由每日排程自動取消並遞補。申請人也可以自行撤回。</p>
       <div class="table-responsive">
         <table class="table table-striped">
           <tr><th>申請</th><th>物品</th><th>申請人與特徵</th><th>狀態</th><th style="width:300px">操作</th></tr>
@@ -144,6 +191,8 @@
               {% if c.status == '審核中' %}<span class="badge bg-primary">審核中</span>
               {% elif c.status == '候補中' %}<span class="badge bg-warning text-dark">候補第 {{ positions.get(c.id) }} 順位</span>
               {% elif c.status == '已核准' %}<span class="badge bg-success">已核准・待取回</span>
+                {% if c.pickup_deadline %}<div class="small">期限 {{ c.pickup_deadline.strftime('%m-%d %H:%M') }}</div>{% endif %}
+              {% elif c.status == '待驗證' %}<span class="badge bg-light text-dark border">待驗證</span>
               {% else %}<span class="badge bg-secondary">{{ c.status }}</span>{% endif %}
             </td>
             <td>
@@ -195,10 +244,10 @@
             <td>{{ r.code }}<div class="small text-muted">{{ r.created_at.strftime('%m-%d %H:%M') }}</div></td>
             <td>
               <div class="d-flex">
-                {% if r.image %}<img class="admin-photo me-2" src="{{ url_for('uploaded', filename=r.image) }}" alt="參考照片">{% endif %}
+                {% if r.image %}<a href="{{ url_for('uploaded', filename=r.image) }}" target="_blank"><img class="admin-photo me-2" src="{{ url_for('uploaded', filename=r.image) }}" alt="參考照片"></a>{% endif %}
                 <div>
                   <strong>{{ r.core_name }}</strong>（{{ r.category }}）
-                  <div class="small">{% if r.color %}顏色：{{ r.color }}　{% endif %}{% if r.brand %}品牌／品種：{{ r.brand }}{% endif %}</div>
+                  <div class="small">{% if r.color %}顏色：{{ r.color }}　{% endif %}{% if r.brand %}品牌／品種：{{ r.brand }}　{% endif %}{% if r.holder_name %}證件姓名：{{ r.holder_name }}{% endif %}</div>
                   <div class="small">{% if r.location %}地點：{{ r.location }}　{% endif %}
                     {% if r.lost_start or r.lost_end %}日期：{{ r.lost_start or '?' }} ～ {{ r.lost_end or '?' }}{% endif %}</div>
                   {% if r.features %}<div class="small text-muted">{{ r.features }}</div>{% endif %}
@@ -215,7 +264,8 @@
             </td>
             <td>
               <span class="badge {{ 'bg-warning text-dark' if r.status == '協尋中' else 'bg-secondary' }}">{{ r.status }}</span>
-              <div class="mt-1 d-flex gap-1">
+              {% if r.reminded_at and r.status == '協尋中' %}<div class="small text-muted">{{ r.reminded_at.strftime('%m-%d') }} 已詢問是否還在找</div>{% endif %}
+              <div class="mt-1 d-flex flex-wrap gap-1">
                 {% if r.status == '協尋中' %}
                   <form method="post" action="{{ url_for('manage_report', report_id=r.id, action='rescan') }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -223,11 +273,15 @@
                   <form method="post" action="{{ url_for('manage_report', report_id=r.id, action='close') }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button class="btn btn-sm btn-outline-secondary">結案</button></form>
-                {% else %}
+                {% elif r.status in ['已結案', '已取消'] %}
                   <form method="post" action="{{ url_for('manage_report', report_id=r.id, action='reopen') }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button class="btn btn-sm btn-outline-secondary">重新開啟</button></form>
                 {% endif %}
+                <form method="post" action="{{ url_for('manage_report', report_id=r.id, action='delete') }}"
+                      onsubmit="return confirm('確定要永久刪除 {{ r.code }} 嗎？無法復原。');">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button class="btn btn-sm btn-link text-danger p-0">刪除</button></form>
               </div>
             </td>
           </tr>
@@ -238,20 +292,96 @@
       </div>
     </section>
 
-    {# ======================= 逾期檢查 ======================= #}
-    <section class="tab-pane fade panel {{ 'show active' if tab == 'overdue' }}" id="pane-overdue" role="tabpanel">
-      <h3>逾期檢查（測試時鐘）</h3>
-      <form method="post" action="{{ url_for('check_overdue') }}" class="d-flex gap-2">
+    {# ======================= 每日排程 ======================= #}
+    <section class="tab-pane fade panel {{ 'show active' if tab == 'daily' }}" id="pane-daily" role="tabpanel">
+      <h3>每日排程</h3>
+      <p class="small text-muted">正式上線時由 cron-job.org 每天自動執行一次。這裡可以用「測試時鐘」選一個未來的時間手動執行，模擬那天的檢查。</p>
+      <form method="post" action="{{ url_for('manual_daily') }}" class="mb-3">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <input class="form-control" type="datetime-local" name="test_date">
-        <button class="btn btn-warning text-nowrap">執行每日檢查</button>
+        <div class="d-flex gap-2 mb-2">
+          <input class="form-control" type="datetime-local" name="test_date" style="max-width:260px">
+          <button class="btn btn-warning text-nowrap">執行每日排程</button>
+        </div>
+        <div class="small text-muted mb-1">日期空白代表現在時間。要執行的工作：</div>
+        {% for key, label in tasks.items() %}
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="tasks" value="{{ key }}" id="task-{{ key }}" {{ 'checked' if key in default_tasks }}>
+            <label class="form-check-label small" for="task-{{ key }}">{{ label }}{% if key == 'retention' %} <span class="text-danger">（會刪除個資，測試時鐘選太遠的日期請勿勾選）</span>{% endif %}</label>
+          </div>
+        {% endfor %}
       </form>
-      <p class="small text-muted mt-2">空白代表現在時間；目前設定公告超過 {{ overdue_days }} 天未認領即逾期，可延長 {{ extend_days }} 天（待確認的提案）。</p>
-      {% set overdue = items | selectattr('status', 'equalto', '逾期') | list %}
-      {% if overdue %}
-        <h5 class="mt-3">目前逾期物品</h5>
-        <ul>{% for i in overdue %}<li>{{ i.code }} {{ i.name }}（公告於 {{ i.published_at.strftime('%Y-%m-%d') if i.published_at else '?' }}{% if i.extended %}，已延長{% endif %}）</li>{% endfor %}</ul>
-      {% endif %}
+
+      <div class="row g-3">
+        <div class="col-md-6">
+          <h6>目前規則（可在 Render 的 Environment 調整）</h6>
+          <table class="table table-sm small">
+            {% for k, v in rules.items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}
+          </table>
+        </div>
+        <div class="col-md-6">
+          <h6>自動執行設定</h6>
+          {% if cron_ready %}
+            <div class="alert alert-success small py-2">已設定 CRON_SECRET。在 cron-job.org 每天呼叫一次：<br><code>後台網址/cron/daily?key=你的CRON_SECRET</code></div>
+          {% else %}
+            <div class="alert alert-warning small py-2">尚未設定 CRON_SECRET：在 Render 後台服務的 Environment 加上一組長的隨機字串，再到 cron-job.org 設定每天呼叫 <code>後台網址/cron/daily?key=那組字串</code>。</div>
+          {% endif %}
+          {% if overdue %}
+            <h6>目前逾期物品</h6>
+            <ul class="small">{% for i in overdue %}<li>{{ i.code }} {{ i.name }}（公告於 {{ i.published_at.strftime('%Y-%m-%d') if i.published_at else '?' }}{% if i.extended %}，已延長{% endif %}）</li>{% endfor %}</ul>
+          {% endif %}
+        </div>
+      </div>
+    </section>
+
+    {# ======================= 統計 ======================= #}
+    <section class="tab-pane fade panel {{ 'show active' if tab == 'stats' }}" id="pane-stats" role="tabpanel">
+      <h3>統計儀表板</h3>
+      <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3"><div class="stat"><div class="num">{{ stats.total }}</div>拾獲登記</div></div>
+        <div class="col-6 col-md-3"><div class="stat"><div class="num">{{ stats.returned }}</div>已領回</div></div>
+        <div class="col-6 col-md-3"><div class="stat"><div class="num">{{ stats.return_rate }}%</div>領回率（已領回／曾公告 {{ stats.published }} 件）</div></div>
+        <div class="col-6 col-md-3"><div class="stat"><div class="num">{{ stats.avg_days if stats.avg_days is not none else '—' }}</div>平均領回天數（公告→領取）</div></div>
+        <div class="col-6 col-md-3"><div class="stat"><div class="num">{{ stats.reports }}</div>協尋單</div></div>
+        <div class="col-6 col-md-3"><div class="stat"><div class="num">{{ stats.reports_matched }}</div>有比對到物品的協尋單</div></div>
+      </div>
+
+      {% set max_month = (stats.months | map(attribute=1) | max) if stats.months else 0 %}
+      {% set max_lost = (stats.months | map(attribute=2) | max) if stats.months else 0 %}
+      {% set top = [max_month, max_lost, 1] | max %}
+      <div class="row g-4">
+        <div class="col-md-6">
+          <h6>近 6 個月登記數 <span class="small text-muted">（藍：拾獲登記，橘：協尋單）</span></h6>
+          <table class="table table-sm small">
+            {% for mo, n, lost in stats.months %}
+              <tr><td style="width:70px">{{ mo }}</td>
+                <td><div class="bar" style="width: {{ (n / top * 100)|round }}%"></div><div class="bar lost mt-1" style="width: {{ (lost / top * 100)|round }}%"></div></td>
+                <td style="width:70px">{{ n }}／{{ lost }}</td></tr>
+            {% endfor %}
+          </table>
+        </div>
+        <div class="col-md-6">
+          {% set cat_top = (stats.categories | map(attribute=1) | max) if stats.categories else 1 %}
+          <h6>最常遺失的類別</h6>
+          <table class="table table-sm small">
+            {% for name, n in stats.categories %}
+              <tr><td style="width:80px">{{ name }}</td><td><div class="bar" style="width: {{ (n / cat_top * 100)|round }}%"></div></td><td style="width:40px">{{ n }}</td></tr>
+            {% else %}<tr><td class="text-muted">尚無資料</td></tr>{% endfor %}
+          </table>
+        </div>
+        <div class="col-md-4">
+          <h6>最常拾獲的地點（前 5）</h6>
+          <ol class="small">{% for name, n in stats.locations %}<li>{{ name }}（{{ n }}）</li>{% else %}<li class="text-muted">尚無資料</li>{% endfor %}</ol>
+        </div>
+        <div class="col-md-4">
+          <h6>拾獲物狀態</h6>
+          <ul class="small">{% for name, n in stats.status %}<li>{{ name }}：{{ n }}</li>{% endfor %}</ul>
+        </div>
+        <div class="col-md-4">
+          <h6>認領申請／協尋單狀態</h6>
+          <ul class="small">{% for name, n in stats.claims %}<li>申請 {{ name }}：{{ n }}</li>{% endfor %}
+            {% for name, n in stats.report_status %}<li>協尋 {{ name }}：{{ n }}</li>{% endfor %}</ul>
+        </div>
+      </div>
     </section>
 
     {# ======================= 通知紀錄 ======================= #}
@@ -266,9 +396,9 @@
         {% endif %}
       </div>
       {% if smtp_ready %}
-        <div class="alert alert-success py-2">SMTP 已設定：收件者為合法 Email 的通知會真正寄出。</div>
+        <div class="alert alert-success py-2">寄信已設定：收件者為合法 Email 的通知會真正寄出。</div>
       {% else %}
-        <div class="alert alert-warning py-2">尚未設定 SMTP（.env 的 SMTP_HOST 等），Email 通知會記錄為「寄送失敗」，設定後可按「重寄失敗通知」。</div>
+        <div class="alert alert-warning py-2">尚未設定寄信（SMTP 或 Brevo），Email 通知會記錄為「寄送失敗」，設定後可按「重寄失敗通知」。</div>
       {% endif %}
       <div class="table-responsive">
         <table class="table">

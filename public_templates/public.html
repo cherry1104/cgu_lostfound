@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="{{ 'en' if lang == 'en' else 'zh-Hant' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>CGU LostFound+｜學生前台</title>
+  <title>{{ _('CGU LostFound+｜學生前台') }}</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <style>
     body{font-family:'Microsoft JhengHei',sans-serif;background:#f4f6f8;color:#183153}
@@ -12,48 +12,76 @@
     .nav-tabs{margin-top:24px}
     .nav-tabs .nav-link{color:#183153}
     .nav-tabs .nav-link.active{font-weight:bold}
-    .thumb{width:100%;height:180px;object-fit:cover;filter:blur(5px)}
-    .detail-image{max-width:100%;max-height:360px;object-fit:contain;filter:blur(5px)}
-    .result-thumb{width:120px;height:96px;object-fit:cover;filter:blur(4px);border-radius:6px}
+    .thumb{width:100%;height:180px;object-fit:cover}
+    .detail-image{max-width:100%;max-height:320px;object-fit:contain;border-radius:8px}
+    .result-thumb{width:120px;height:96px;object-fit:cover;border-radius:6px}
     .navbar{background:#183153}
     label{font-weight:500}
+    .photo-buttons .btn{position:relative;overflow:hidden}
+    .photo-buttons input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer}
   </style>
 </head>
 <body>
 <nav class="navbar navbar-dark">
   <div class="container">
-    <a class="navbar-brand" href="{{ url_for('home') }}">CGU LostFound+｜學生前台</a>
-    <div class="d-flex gap-2">
-      <a class="btn btn-outline-light btn-sm" href="{{ url_for('register') }}">登記拾獲</a>
-      <a class="btn btn-warning btn-sm" href="{{ url_for('lost') }}">我遺失了東西</a>
+    <a class="navbar-brand" href="{{ url_for('home') }}">{{ _('CGU LostFound+｜學生前台') }}</a>
+    <div class="d-flex gap-2 align-items-center">
+      <a class="btn btn-outline-light btn-sm" href="{{ url_for('register') }}">{{ _('登記拾獲') }}</a>
+      <a class="btn btn-warning btn-sm" href="{{ url_for('lost') }}">{{ _('我遺失了東西') }}</a>
+      {% for code, label in langs.items() if code != lang %}
+        <a class="btn btn-link btn-sm text-white" href="{{ url_for('set_lang', code=code) }}">🌐 {{ label }}</a>
+      {% endfor %}
     </div>
   </div>
 </nav>
 
 <main class="container py-4">
   <h1>CGU LostFound+</h1>
-  <p>長庚大學失物招領系統｜課程原型</p>
+  <p>{{ _('長庚大學失物招領系統｜課程原型') }}</p>
 
   {% for category, message in get_flashed_messages(with_categories=true) %}
     <div class="alert alert-{{ category }} alert-dismissible fade show">{{ message }}
-      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="關閉"></button></div>
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="close"></button></div>
   {% endfor %}
 
-  {# ======================= 頁籤 ======================= #}
+  {# 個資同意勾選框（三個表單共用） #}
+  {% macro consent(idx) %}
+    <div class="col-12 form-check ms-1">
+      <input class="form-check-input" type="checkbox" name="consent" value="yes" id="consent{{ idx }}" required>
+      <label class="form-check-label fw-normal" for="consent{{ idx }}">{{ _('我已閱讀並同意') }}
+        <a href="#" data-bs-toggle="modal" data-bs-target="#privacyModal">{{ _('個人資料蒐集說明') }}</a></label>
+    </div>
+  {% endmacro %}
+
+  {# 拍照／相簿按鈕（手機會開相機） #}
+  {% macro photo_inputs(name, multiple, required) %}
+    <div class="photo-buttons d-flex flex-wrap gap-2">
+      <span class="btn btn-outline-primary btn-sm">📷 {{ _('直接拍照') }}
+        <input type="file" name="camera" accept="image/*" capture="environment" data-preview></span>
+      <span class="btn btn-outline-secondary btn-sm">🖼 {{ _('從相簿選擇（可多選）') if multiple else _('從相簿選擇') }}
+        <input type="file" name="{{ name }}" accept="image/*" {{ 'multiple' if multiple }} data-preview {{ 'data-required' if required }}></span>
+    </div>
+    <div class="small text-muted mt-1" data-preview-list></div>
+  {% endmacro %}
+
   <ul class="nav nav-tabs" role="tablist">
     <li class="nav-item"><button class="nav-link {{ 'active' if active == 'list' }}" data-bs-toggle="tab"
-        data-bs-target="#pane-list" type="button" role="tab">拾獲物品公告</button></li>
+        data-bs-target="#pane-list" type="button" role="tab">{{ _('拾獲物品公告') }}</button></li>
     <li class="nav-item"><button class="nav-link {{ 'active' if active == 'register' }}" data-bs-toggle="tab"
-        data-bs-target="#pane-register" type="button" role="tab">登記拾獲物品</button></li>
+        data-bs-target="#pane-register" type="button" role="tab">{{ _('登記拾獲物品') }}</button></li>
     <li class="nav-item"><button class="nav-link {{ 'active' if active == 'lost' }}" data-bs-toggle="tab"
-        data-bs-target="#pane-lost" type="button" role="tab">失主協尋登記</button></li>
+        data-bs-target="#pane-lost" type="button" role="tab">{{ _('失主協尋登記') }}</button></li>
     {% if item %}
     <li class="nav-item"><button class="nav-link {{ 'active' if active == 'detail' }}" data-bs-toggle="tab"
-        data-bs-target="#pane-detail" type="button" role="tab">物品 {{ item.code }}</button></li>
+        data-bs-target="#pane-detail" type="button" role="tab">{{ _('物品') }} {{ item.code }}</button></li>
     {% endif %}
     {% if report %}
     <li class="nav-item"><button class="nav-link {{ 'active' if active == 'result' }}" data-bs-toggle="tab"
-        data-bs-target="#pane-result" type="button" role="tab">比對結果 {{ report.code }}</button></li>
+        data-bs-target="#pane-result" type="button" role="tab">{{ _('比對結果') }} {{ report.code }}</button></li>
+    {% endif %}
+    {% if claim %}
+    <li class="nav-item"><button class="nav-link {{ 'active' if active == 'claim' }}" data-bs-toggle="tab"
+        data-bs-target="#pane-claim" type="button" role="tab">{{ _('我的申請') }} {{ claim.code }}</button></li>
     {% endif %}
   </ul>
 
@@ -61,60 +89,60 @@
 
     {# ======================= 1. 公告與多條件搜尋 ======================= #}
     <section class="tab-pane fade panel {{ 'show active' if active == 'list' }}" id="pane-list" role="tabpanel">
-      <h2>拾獲物品公告</h2>
+      <h2>{{ _('拾獲物品公告') }}</h2>
       <form class="row g-2 my-3" method="get" action="{{ url_for('home') }}">
         <div class="col-md-2">
-          <input class="form-control" name="q" placeholder="物品名稱" value="{{ request.args.get('q', '') }}">
+          <input class="form-control" name="q" placeholder="{{ _('物品名稱') }}" value="{{ request.args.get('q', '') }}">
         </div>
         <div class="col-md-2">
           <select class="form-select" name="category">
-            <option value="">所有類別</option>
+            <option value="">{{ _('所有類別') }}</option>
             {% for c in categories %}
-              <option value="{{ c }}" {% if request.args.get('category') == c %}selected{% endif %}>{{ c }}</option>
+              <option value="{{ c }}" {% if request.args.get('category') == c %}selected{% endif %}>{{ _(c) }}</option>
             {% endfor %}
           </select>
         </div>
         <div class="col-md-2">
-          <input class="form-control" name="location" placeholder="拾獲地點" value="{{ request.args.get('location', '') }}">
+          <input class="form-control" name="location" placeholder="{{ _('拾獲地點') }}" value="{{ request.args.get('location', '') }}">
         </div>
         <div class="col-md-2">
-          <input class="form-control" type="text" name="start" placeholder="遺失區間（起）"
+          <input class="form-control" type="text" name="start" placeholder="{{ _('遺失區間（起）') }}"
                  value="{{ request.args.get('start', '') }}"
                  onfocus="(this.type='date')" onblur="if(!this.value)this.type='text'">
         </div>
         <div class="col-md-2">
-          <input class="form-control" type="text" name="end" placeholder="遺失區間（迄）"
+          <input class="form-control" type="text" name="end" placeholder="{{ _('遺失區間（迄）') }}"
                  value="{{ request.args.get('end', '') }}"
                  onfocus="(this.type='date')" onblur="if(!this.value)this.type='text'">
         </div>
-        <div class="col-md-2"><button class="btn btn-primary w-100">搜尋</button></div>
+        <div class="col-md-2"><button class="btn btn-primary w-100">{{ _('搜尋') }}</button></div>
       </form>
 
       {% if request.args.get('start') or request.args.get('end') %}
-        <p class="small text-muted">目前日期條件：拾獲於 {{ request.args.get('start') or '不限' }} ～ {{ request.args.get('end') or '不限' }}（共 {{ items|length }} 件）</p>
+        <p class="small text-muted">{{ _('目前日期條件：拾獲於 {start} ～ {end}（共 {count} 件）', start=request.args.get('start') or _('不限'), end=request.args.get('end') or _('不限'), count=items|length) }}</p>
       {% endif %}
       <div class="row g-3">
         {% for i in items %}
           <div class="col-md-4">
             <div class="card h-100">
-              <img class="thumb" src="{{ url_for('uploaded', filename=i.image) }}" alt="模糊物品縮圖">
+              <img class="thumb" src="{{ url_for('uploaded', filename=i.image) }}" alt="{{ _('模糊物品縮圖') }}">
               <div class="card-body">
-                <h5>{{ i.name }}</h5>
+                <h5>{{ i.public_name }}</h5>
                 <p>
-                  <span class="badge bg-secondary">{{ i.category }}</span>
+                  <span class="badge bg-secondary">{{ _(i.category) }}</span>
                   {% if i.status == '認領審核中' %}
-                    <span class="badge bg-warning text-dark">認領審核中・可候補</span>
+                    <span class="badge bg-warning text-dark">{{ _('認領審核中・可候補') }}</span>
                   {% else %}
-                    <span class="badge bg-info text-dark">{{ i.status }}</span>
+                    <span class="badge bg-info text-dark">{{ _(i.status) }}</span>
                   {% endif %}
                 </p>
-                <p>地點：{{ i.location }}<br>時間：{{ i.found_at.strftime('%Y-%m-%d') }}</p>
-                <a class="btn btn-outline-primary" href="{{ url_for('detail', item_id=i.id) }}">查看／認領</a>
+                <p>{{ _('地點') }}：{{ i.location }}<br>{{ _('時間') }}：{{ i.found_at.strftime('%Y-%m-%d') }}</p>
+                <a class="btn btn-outline-primary" href="{{ url_for('detail', item_id=i.id) }}">{{ _('查看／認領') }}</a>
               </div>
             </div>
           </div>
         {% else %}
-          <p>目前尚無符合條件的公告物品。找不到嗎？可以到「失主協尋登記」留下資料，有吻合物品時系統會寄信通知你。</p>
+          <p>{{ _('目前尚無符合條件的公告物品。找不到嗎？可以到「失主協尋登記」留下資料，有吻合物品時系統會寄信通知你。') }}</p>
         {% endfor %}
       </div>
     </section>
@@ -122,144 +150,229 @@
     {# ======================= 2. 登記拾獲物品 ======================= #}
     {% set f = form if active == 'register' else {} %}
     <section class="tab-pane fade panel {{ 'show active' if active == 'register' }}" id="pane-register" role="tabpanel">
-      <h2>登記拾獲物品</h2>
-      <form method="post" action="{{ url_for('register') }}" enctype="multipart/form-data" class="row g-3">
+      <h2>{{ _('登記拾獲物品') }}</h2>
+      <form method="post" action="{{ url_for('register') }}" enctype="multipart/form-data" class="row g-3" data-photo-form>
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div class="col-md-6"><label>物品名稱</label>
-          <input class="form-control" name="name" value="{{ f.get('name', '') }}" placeholder="例：柴犬、黑色原子筆" required></div>
-        <div class="col-md-6"><label>分類</label>
+        <div class="col-md-6"><label>{{ _('物品名稱') }}</label>
+          <input class="form-control" name="name" value="{{ f.get('name', '') }}" placeholder="{{ _('例：柴犬、黑色原子筆') }}" required></div>
+        <div class="col-md-6"><label>{{ _('分類') }}</label>
           <select class="form-select" name="category" required>
-            {% for c in categories %}<option {% if f.get('category') == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+            {% for c in categories %}<option value="{{ c }}" {% if f.get('category') == c %}selected{% endif %}>{{ _(c) }}</option>{% endfor %}
           </select></div>
-        <div class="col-md-6"><label>顏色（選填，有助於失主比對）</label>
-          <input class="form-control" name="color" maxlength="40" value="{{ f.get('color', '') }}" placeholder="例：黑色"></div>
-        <div class="col-md-6"><label>品牌／品種（選填）</label>
-          <input class="form-control" name="brand" maxlength="80" value="{{ f.get('brand', '') }}" placeholder="例：Apple、柴犬"></div>
-        <div class="col-md-6"><label>拾獲地點</label>
+        <div class="col-md-4"><label>{{ _('顏色（選填，有助於失主比對）') }}</label>
+          <input class="form-control" name="color" maxlength="40" value="{{ f.get('color', '') }}" placeholder="{{ _('例：黑色') }}"></div>
+        <div class="col-md-4"><label>{{ _('品牌／品種（選填）') }}</label>
+          <input class="form-control" name="brand" maxlength="80" value="{{ f.get('brand', '') }}" placeholder="{{ _('例：Apple、柴犬') }}"></div>
+        <div class="col-md-4"><label>{{ _('證件／錢包上的姓名（選填）') }}</label>
+          <input class="form-control" name="holder_name" maxlength="40" value="{{ f.get('holder_name', '') }}">
+          <div class="form-text">{{ _('只用於比對；前台只顯示頭尾兩字，例如 王○明') }}</div></div>
+        <div class="col-md-6"><label>{{ _('拾獲地點') }}</label>
           <input class="form-control" name="location" value="{{ f.get('location', '') }}" required></div>
-        <div class="col-md-6"><label>拾獲時間</label>
+        <div class="col-md-6"><label>{{ _('拾獲時間') }}</label>
           <input class="form-control" type="datetime-local" name="found_at" value="{{ f.get('found_at', '') }}" required></div>
-        <div class="col-md-6"><label>拾獲者（測試名稱）</label>
+        <div class="col-md-6"><label>{{ _('拾獲者（測試名稱）') }}</label>
           <input class="form-control" name="finder" value="{{ f.get('finder', '') }}" required></div>
-        <div class="col-md-6"><label>照片（5MB 以內）</label>
-          <input class="form-control" type="file" name="photo" accept="image/*" required></div>
-        <div class="col-12"><label>物品描述（選填，供管理員比對，公開頁不顯示）</label>
+        <div class="col-md-6"><label>{{ _('照片（最多 3 張，每張 5MB 以內）') }}</label>
+          {{ photo_inputs('photos', true, true) }}</div>
+        <div class="col-12"><label>{{ _('物品描述（選填，供管理員比對，公開頁不顯示）') }}</label>
           <textarea class="form-control" name="description">{{ f.get('description', '') }}</textarea></div>
-        <div class="col-12"><button class="btn btn-primary">送出登記</button></div>
+        {{ consent(1) }}
+        <div class="col-12"><button class="btn btn-primary">{{ _('送出登記') }}</button></div>
       </form>
     </section>
 
     {# ======================= 3. 失主主動協尋登記 ======================= #}
     {% set lf = form if active == 'lost' else {} %}
     <section class="tab-pane fade panel {{ 'show active' if active == 'lost' }}" id="pane-lost" role="tabpanel">
-      <h2>失主主動協尋登記</h2>
-      <p class="text-muted">送出後系統會立即與已公告物品比對；之後若有新物品經管理員核可公告且總吻合度達 {{ threshold }}%，會自動寄信通知你。
-        「核心名稱」可填上位詞（如：狗、筆）或下位詞（如：柴犬、原子筆）；顏色留白時不會用顏色排除任何物品。</p>
-      <form method="post" action="{{ url_for('lost') }}" enctype="multipart/form-data" class="row g-3">
+      <h2>{{ _('失主協尋登記') }}</h2>
+      <p class="text-muted">{{ _('送出並確認 Email 後，系統會立即與已公告物品比對；之後若有新物品經管理員核可公告且總吻合度達 {threshold}%，會自動寄信通知你。', threshold=threshold) }}
+        {{ _('「核心名稱」可填上位詞（如：狗、筆）或下位詞（如：柴犬、原子筆）；顏色留白時不會用顏色排除任何物品。') }}</p>
+      <form method="post" action="{{ url_for('lost') }}" enctype="multipart/form-data" class="row g-3" data-photo-form>
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div class="col-md-6"><label>姓名</label>
+        <div class="col-md-6"><label>{{ _('姓名') }}</label>
           <input class="form-control" name="owner" maxlength="100" value="{{ lf.get('owner', '') }}" required></div>
-        <div class="col-md-6"><label>Email（接收比對通知）</label>
-          <input class="form-control" type="email" name="email" maxlength="150" value="{{ lf.get('email', '') }}" required></div>
-        <div class="col-md-4"><label>分類</label>
+        <div class="col-md-6"><label>{{ _('Email（接收比對通知）') }}</label>
+          <input class="form-control" type="email" name="email" maxlength="150" value="{{ lf.get('email', '') }}" required>
+          {% if domains %}<div class="form-text">{{ _('只接受以下網域的信箱：{domains}', domains='、'.join(domains)) }}</div>{% endif %}</div>
+        <div class="col-md-4"><label>{{ _('分類') }}</label>
           <select class="form-select" name="category" required>
-            {% for c in categories %}<option {% if lf.get('category') == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+            {% for c in categories %}<option value="{{ c }}" {% if lf.get('category') == c %}selected{% endif %}>{{ _(c) }}</option>{% endfor %}
           </select></div>
-        <div class="col-md-4"><label>物品核心名稱</label>
-          <input class="form-control" name="core_name" maxlength="80" value="{{ lf.get('core_name', '') }}" placeholder="例：狗、筆、柴犬" required></div>
-        <div class="col-md-4"><label>顏色（選填）</label>
-          <input class="form-control" name="color" maxlength="40" value="{{ lf.get('color', '') }}" placeholder="例：白色"></div>
-        <div class="col-md-6"><label>品牌／品種（選填）</label>
-          <input class="form-control" name="brand" maxlength="80" value="{{ lf.get('brand', '') }}" placeholder="例：Apple、柴犬"></div>
-        <div class="col-md-6"><label>遺失地點（選填）</label>
-          <input class="form-control" name="location" maxlength="120" value="{{ lf.get('location', '') }}" placeholder="例：圖書館二樓"></div>
-        <div class="col-md-3"><label>可能遺失日期（起）</label>
+        <div class="col-md-4"><label>{{ _('物品核心名稱') }}</label>
+          <input class="form-control" name="core_name" maxlength="80" value="{{ lf.get('core_name', '') }}" placeholder="{{ _('例：狗、筆、柴犬') }}" required></div>
+        <div class="col-md-4"><label>{{ _('顏色（選填）') }}</label>
+          <input class="form-control" name="color" maxlength="40" value="{{ lf.get('color', '') }}" placeholder="{{ _('例：白色') }}"></div>
+        <div class="col-md-4"><label>{{ _('品牌／品種（選填）') }}</label>
+          <input class="form-control" name="brand" maxlength="80" value="{{ lf.get('brand', '') }}" placeholder="{{ _('例：Apple、柴犬') }}"></div>
+        <div class="col-md-4"><label>{{ _('證件／錢包上的姓名（選填）') }}</label>
+          <input class="form-control" name="holder_name" maxlength="40" value="{{ lf.get('holder_name', '') }}"></div>
+        <div class="col-md-4"><label>{{ _('遺失地點（選填）') }}</label>
+          <input class="form-control" name="location" maxlength="120" value="{{ lf.get('location', '') }}" placeholder="{{ _('例：圖書館二樓') }}"></div>
+        <div class="col-md-3"><label>{{ _('可能遺失日期（起）') }}</label>
           <input class="form-control" type="date" name="lost_start" max="{{ today }}" value="{{ lf.get('lost_start', '') }}"></div>
-        <div class="col-md-3"><label>可能遺失日期（迄）</label>
+        <div class="col-md-3"><label>{{ _('可能遺失日期（迄）') }}</label>
           <input class="form-control" type="date" name="lost_end" max="{{ today }}" value="{{ lf.get('lost_end', '') }}"></div>
-        <div class="col-md-6"><label>參考照片（選填，5MB 以內；僅供系統比對與管理員查看）</label>
-          <input class="form-control" type="file" name="photo" accept="image/*"></div>
-        <div class="col-12"><label>其他特徵（選填）</label>
-          <textarea class="form-control" name="features" placeholder="例：紅色項圈、貼有貼紙、有刮痕">{{ lf.get('features', '') }}</textarea></div>
-        <div class="col-12"><button class="btn btn-warning">送出協尋單並開始比對</button></div>
+        <div class="col-md-6"><label>{{ _('參考照片（選填，5MB 以內；僅供系統比對與管理員查看）') }}</label>
+          {{ photo_inputs('photo', false, false) }}</div>
+        <div class="col-12"><label>{{ _('其他特徵（選填）') }}</label>
+          <textarea class="form-control" name="features" placeholder="{{ _('例：紅色項圈、貼有貼紙、有刮痕') }}">{{ lf.get('features', '') }}</textarea></div>
+        {{ consent(2) }}
+        <div class="col-12"><button class="btn btn-warning">{{ _('送出協尋單') }}</button></div>
       </form>
     </section>
 
     {# ======================= 4. 物品詳細資料與認領／候補 ======================= #}
     {% if item %}
     <section class="tab-pane fade panel {{ 'show active' if active == 'detail' }}" id="pane-detail" role="tabpanel">
-      <h2>{{ item.name }} <small class="text-muted fs-6">{{ item.code }}</small></h2>
-      <img class="detail-image" src="{{ url_for('uploaded', filename=item.image) }}" alt="模糊物品照片">
-      <p class="mt-3">類別：{{ item.category }}｜地點：{{ item.location }}｜拾獲時間：{{ item.found_at.strftime('%Y-%m-%d %H:%M') }}</p>
-      <p>狀態：{{ item.status }}</p>
+      <h2>{{ item.public_name }} <small class="text-muted fs-6">{{ item.code }}</small></h2>
+      <div class="d-flex flex-wrap gap-2">
+        {% for img in item.images %}
+          <img class="detail-image" src="{{ url_for('uploaded', filename=img) }}" alt="{{ _('模糊物品照片') }}">
+        {% endfor %}
+      </div>
+      <p class="mt-3">{{ _('類別') }}：{{ _(item.category) }}｜{{ _('地點') }}：{{ item.location }}｜{{ _('拾獲時間') }}：{{ item.found_at.strftime('%Y-%m-%d %H:%M') }}</p>
+      <p>{{ _('狀態') }}：{{ _(item.status) }}
+        {% if item.masked_holder %}｜{{ _('持有人') }}：{{ item.masked_holder }}{% endif %}
+        ｜{{ _('領取地點') }}：{{ item.pickup_place }}</p>
 
       {% if pending %}
         <div class="alert alert-warning">
-          此物品已有 1 筆認領申請審核中{% if waiting %}，另有 {{ waiting }} 人候補{% endif %}。
-          你仍可送出申請，系統會將你排入「候補第 {{ waiting + 1 }} 順位」；若前面的申請被駁回，會依順位自動遞補並寄信通知。
+          {{ _('此物品已有 1 筆認領申請審核中{waiting}。你仍可送出申請，系統會將你排入候補；若前面的申請被駁回或撤回，會依順位自動遞補並寄信通知。', waiting=_('，另有 {n} 人候補', n=waiting) if waiting else '') }}
         </div>
-        <h3>加入候補</h3>
+        <h3>{{ _('加入候補') }}</h3>
       {% else %}
-        <h3>我要認領</h3>
+        <h3>{{ _('我要認領') }}</h3>
       {% endif %}
-      <p>請提供兩項不同特徵，僅供管理員核對；審核結果會寄到你的 Email。</p>
+      <p>{{ _('請提供兩項不同特徵，僅供管理員核對；送出後請到信箱點確認連結，申請才會成立。') if email_verify else _('請提供兩項不同特徵，僅供管理員核對；審核結果會寄到你的 Email。') }}</p>
       <form method="post" action="{{ url_for('claim', item_id=item.id) }}" class="row g-2">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div class="col-md-6"><input class="form-control" name="claimant" placeholder="姓名" required></div>
-        <div class="col-md-6"><input class="form-control" name="email" type="email" placeholder="Email" required></div>
-        <div class="col-md-6"><input class="form-control" name="feature1" placeholder="特徵一，例如顏色" required></div>
-        <div class="col-md-6"><input class="form-control" name="feature2" placeholder="特徵二，例如品牌" required></div>
-        <div class="col-12"><textarea class="form-control" name="note" placeholder="補充說明（選填）"></textarea></div>
+        <div class="col-md-6"><input class="form-control" name="claimant" placeholder="{{ _('姓名') }}" required></div>
+        <div class="col-md-6"><input class="form-control" name="email" type="email" placeholder="Email" required>
+          {% if domains %}<div class="form-text">{{ _('只接受以下網域的信箱：{domains}', domains='、'.join(domains)) }}</div>{% endif %}</div>
+        <div class="col-md-6"><input class="form-control" name="feature1" placeholder="{{ _('特徵一，例如顏色') }}" required></div>
+        <div class="col-md-6"><input class="form-control" name="feature2" placeholder="{{ _('特徵二，例如品牌') }}" required></div>
+        <div class="col-12"><textarea class="form-control" name="note" placeholder="{{ _('補充說明（選填）') }}"></textarea></div>
+        {{ consent(3) }}
         <div class="col-12">
           <button class="btn {{ 'btn-warning' if pending else 'btn-primary' }}">
-            {{ '送出申請（加入候補）' if pending else '送出認領申請' }}</button>
-          <a class="btn btn-link" href="{{ url_for('home') }}">回公告列表</a>
+            {{ _('送出申請（加入候補）') if pending else _('送出認領申請') }}</button>
+          <a class="btn btn-link" href="{{ url_for('home') }}">{{ _('回公告列表') }}</a>
         </div>
       </form>
     </section>
     {% endif %}
 
-    {# ======================= 協尋比對結果 ======================= #}
+    {# ======================= 5. 協尋比對結果 ======================= #}
     {% if report %}
     <section class="tab-pane fade panel {{ 'show active' if active == 'result' }}" id="pane-result" role="tabpanel">
-      <h2>協尋比對結果</h2>
-      <p>協尋單 <strong>{{ report.code }}</strong>｜{{ report.core_name }}
+      <h2>{{ _('協尋比對結果') }}</h2>
+      <p>{{ _('協尋單') }} <strong>{{ report.code }}</strong>｜{{ report.core_name }}
         {% if report.color %}｜{{ report.color }}{% endif %}{% if report.brand %}｜{{ report.brand }}{% endif %}
-        ｜狀態：<span class="badge {{ 'bg-warning text-dark' if report.status == '協尋中' else 'bg-secondary' }}">{{ report.status }}</span></p>
-      {% if report.status == '協尋中' %}
-        <form method="post" action="{{ url_for('lost_cancel', token=report.token) }}" class="mb-3"
-              onsubmit="return confirm('確定要取消協尋嗎？取消後系統不會再寄送比對通知。');">
+        ｜{{ _('狀態') }}：<span class="badge {{ 'bg-warning text-dark' if report.status == '協尋中' else 'bg-secondary' }}">{{ _(report.status) }}</span></p>
+
+      {% if report.status == '待驗證' %}
+        <div class="alert alert-info"><strong>{{ _('請到信箱確認') }}</strong><br>{{ _('這張協尋單還沒確認 Email。請按下方按鈕完成登記，系統會開始比對。') }}</div>
+        <form method="post" action="{{ url_for('lost_verify', token=report.token) }}" class="mb-3">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button class="btn btn-sm btn-outline-danger">我已經找到了，取消協尋</button>
+          <button class="btn btn-primary">{{ _('確認 Email 並開始比對') }}</button>
+        </form>
+      {% elif report.status == '協尋中' %}
+        {% if report.reminded_at %}
+          <div class="alert alert-warning">{{ _('系統想確認你是否還在找。若還在找，請按「還在找，繼續協尋」。') }}
+            <form method="post" action="{{ url_for('lost_keep', token=report.token) }}" class="mt-2">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn-sm btn-success">{{ _('還在找，繼續協尋') }}</button>
+            </form></div>
+        {% endif %}
+        <form method="post" action="{{ url_for('lost_cancel', token=report.token) }}" class="mb-3"
+              onsubmit="return confirm({{ _('確定要取消協尋嗎？取消後系統不會再寄送比對通知。')|tojson }});">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-sm btn-outline-danger">{{ _('我已經找到了，取消協尋') }}</button>
         </form>
       {% else %}
-        <div class="alert alert-secondary py-2">這張協尋單已{{ '取消' if report.status == '已取消' else '結案' }}，系統不會再寄送比對通知。</div>
+        <div class="alert alert-secondary py-2">{{ _('這張協尋單已{state}，系統不會再寄送比對通知。', state=_(report.status)) }}</div>
       {% endif %}
-      <p class="small text-muted">請收藏本頁網址以便日後查看。總吻合度門檻 {{ threshold }}%，綜合名稱階層、顏色、品牌、特徵、地點、時間與照片輪廓計算。</p>
 
-      {% for m in records %}
-        <div class="card mb-3">
-          <div class="card-body d-flex gap-3 align-items-center">
-            <img class="result-thumb" src="{{ url_for('uploaded', filename=m.item.image) }}" alt="模糊物品縮圖">
-            <div class="flex-grow-1">
-              <h5 class="mb-1">{{ m.item.name }} <small class="text-muted">{{ m.item.code }}</small></h5>
-              <div class="small">{{ m.item.category }}｜{{ m.item.location }}｜{{ m.item.found_at.strftime('%Y-%m-%d') }}｜{{ m.item.status }}</div>
-              <div class="progress my-2" role="progressbar" aria-valuenow="{{ m.score }}" aria-valuemin="0" aria-valuemax="100">
-                <div class="progress-bar {{ 'bg-success' if m.score >= 80 else 'bg-warning text-dark' }}" style="width: {{ m.score }}%">總吻合度 {{ m.score }}%</div>
+      {% if report.status != '待驗證' %}
+        <p class="small text-muted">{{ _('請收藏本頁網址以便日後查看。總吻合度門檻 {threshold}%，綜合名稱階層、顏色、品牌、特徵、地點、時間與照片輪廓計算。', threshold=threshold) }}</p>
+        {% for m in records %}
+          <div class="card mb-3">
+            <div class="card-body d-flex gap-3 align-items-center">
+              <img class="result-thumb" src="{{ url_for('uploaded', filename=m.item.image) }}" alt="{{ _('模糊物品縮圖') }}">
+              <div class="flex-grow-1">
+                <h5 class="mb-1">{{ m.item.public_name }} <small class="text-muted">{{ m.item.code }}</small></h5>
+                <div class="small">{{ _(m.item.category) }}｜{{ m.item.location }}｜{{ m.item.found_at.strftime('%Y-%m-%d') }}｜{{ _(m.item.status) }}</div>
+                <div class="progress my-2" role="progressbar" aria-valuenow="{{ m.score }}" aria-valuemin="0" aria-valuemax="100">
+                  <div class="progress-bar {{ 'bg-success' if m.score >= 80 else 'bg-warning text-dark' }}" style="width: {{ m.score }}%">{{ _('總吻合度 {score}%', score=m.score) }}</div>
+                </div>
+                <div class="small text-muted">{{ m.detail }}</div>
               </div>
-              <div class="small text-muted">{{ m.detail }}</div>
+              <a class="btn btn-outline-primary text-nowrap" href="{{ url_for('detail', item_id=m.item.id) }}">{{ _('查看／認領') }}</a>
             </div>
-            <a class="btn btn-outline-primary text-nowrap" href="{{ url_for('detail', item_id=m.item.id) }}">查看／認領</a>
           </div>
+        {% else %}
+          <div class="alert alert-secondary">{{ _('目前沒有達到門檻的已公告物品。之後有吻合物品公告時，系統會寄信到你登記的信箱（{email}）。', email=report.masked_email) }}</div>
+        {% endfor %}
+      {% endif %}
+    </section>
+    {% endif %}
+
+    {# ======================= 6. 我的認領申請 ======================= #}
+    {% if claim %}
+    <section class="tab-pane fade panel {{ 'show active' if active == 'claim' }}" id="pane-claim" role="tabpanel">
+      <h2>{{ _('認領申請') }} {{ claim.code }}</h2>
+      <p>{{ _('物品') }}：{{ claim.item.public_name }}（{{ claim.item.code }}）｜{{ _('狀態') }}：
+        <span class="badge bg-primary">{{ _('候補第 {n} 順位', n=claim.queue_position) if claim.status == '候補中' else _(claim.status) }}</span></p>
+      <p class="small">{{ _('你提供的特徵') }}：{{ claim.feature1 }}；{{ claim.feature2 }}</p>
+      {% if claim.decision_note %}<p class="small">{{ _('說明') }}：{{ claim.decision_note }}</p>{% endif %}
+
+      {% if claim.status == '待驗證' %}
+        <div class="alert alert-info">{{ _('請按下方按鈕確認你的 Email，申請才會正式成立。') }}</div>
+        <form method="post" action="{{ url_for('claim_verify', token=claim.token) }}" class="mb-3">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-primary">{{ _('確認送出申請') }}</button>
+        </form>
+      {% endif %}
+
+      {% if claim.status == '已核准' %}
+        <div class="alert alert-success">
+          <strong>{{ _('領取地點') }}：</strong>{{ claim.item.pickup_place }}<br>
+          <strong>{{ _('開放時間') }}：</strong>{{ pickup_hours }}<br>
+          <strong>{{ _('領取期限') }}：</strong>{{ claim.pickup_deadline.strftime('%Y-%m-%d %H:%M') if claim.pickup_deadline else '—' }}<br>
+          {{ _('請攜帶學生證或身分證件，現場會再次核對物品特徵。逾期未領取將自動取消。') }}
         </div>
-      {% else %}
-        <div class="alert alert-secondary">目前沒有達到門檻的已公告物品。之後有吻合物品公告時，系統會寄信到你登記的信箱（{{ report.email.split('@')[0][:2] }}***@{{ report.email.split('@')[-1] }}）。</div>
-      {% endfor %}
+      {% endif %}
+
+      {% if claim.status in ['待驗證', '審核中', '候補中', '已核准'] %}
+        <form method="post" action="{{ url_for('claim_withdraw', token=claim.token) }}"
+              onsubmit="return confirm({{ _('確定要撤回這筆認領申請嗎？撤回後無法恢復。')|tojson }});">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-sm btn-outline-danger">{{ _('撤回申請') }}</button>
+        </form>
+      {% endif %}
     </section>
     {% endif %}
 
   </div>
 </main>
+
+{# 個人資料蒐集說明 #}
+<div class="modal fade" id="privacyModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title">{{ _('個人資料蒐集說明') }}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="close"></button></div>
+      <div class="modal-body">
+        <dl class="row mb-0">
+          {% for title, body in privacy %}
+            <dt class="col-sm-3">{{ title }}</dt><dd class="col-sm-9">{{ body.format(days=retention_days) }}</dd>
+          {% endfor %}
+        </dl>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ _('關閉') }}</button></div>
+    </div>
+  </div>
+</div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script>
@@ -269,6 +382,22 @@
     const target = document.querySelector('[data-bs-target="#pane-' + key + '"]');
     if (target) bootstrap.Tab.getOrCreateInstance(target).show();
   }
+  // 顯示已選的照片檔名；登記表單至少要有一張（相簿或拍照擇一）
+  document.querySelectorAll('[data-photo-form]').forEach(form => {
+    const inputs = form.querySelectorAll('input[data-preview]');
+    const list = form.querySelector('[data-preview-list]');
+    const refresh = () => {
+      const names = [...inputs].flatMap(i => [...i.files].map(f => f.name));
+      list.textContent = names.length ? '✔ ' + names.join('、') : '';
+    };
+    inputs.forEach(i => i.addEventListener('change', refresh));
+    form.addEventListener('submit', e => {
+      const required = form.querySelector('[data-required]');
+      const count = [...inputs].reduce((n, i) => n + i.files.length, 0);
+      if (required && count === 0) { e.preventDefault(); alert({{ _('請上傳至少一張照片')|tojson }}); }
+      else if (count > 3) { e.preventDefault(); alert({{ _('最多只能上傳 3 張照片')|tojson }}); }
+    });
+  });
 </script>
 </body>
 </html>

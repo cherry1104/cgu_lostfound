@@ -172,6 +172,30 @@ def resolve_concept(*texts):
     return concepts[0]
 
 
+# 錯字容忍：三個字以上的下位詞，只差一個字就視為「可能打錯字」（例：彼特犬 → 比特犬）
+_FUZZY_TERMS = [(t, p, c) for t, p, c in _TERM_INDEX if c and len(t) >= 3]
+
+
+def fuzzy_children(*texts):
+    """回傳 {下位詞: (上位詞, 原文片段)}；只找字典查不到、但差一個字的寫法。"""
+    out = {}
+    for text in texts:
+        s = _norm(text)
+        if not s:
+            continue
+        for term, parent, child in _FUZZY_TERMS:
+            t = term.lower()
+            n = len(t)
+            if t in s:
+                continue  # 完全相同的已由 find_concepts 處理
+            for i in range(len(s) - n + 1):
+                window = s[i:i + n]
+                if sum(a != b for a, b in zip(window, t)) == 1:
+                    out.setdefault(child, (parent, window))
+                    break
+    return out
+
+
 def extract_colors(*texts):
     s = ''.join(_norm(t) for t in texts if t)
     for w in COLOR_STOPWORDS:
@@ -304,16 +328,29 @@ def rule_match(report, item, lenient=False):
     if not rp:  # 核心名稱不在字典 → 退而用品牌欄
         rp, rc = resolve_concept(report.brand)
 
+    # 協尋單的錯字推測（只用來加分，不拿來排除別的物品）
+    rc_fuzzy = typo = None
+    if not rc:
+        fz = {c: v for c, v in fuzzy_children(report.core_name, report.brand).items()
+              if not rp or v[0] == rp}
+        if len(fz) == 1:
+            rc_fuzzy, (fp, typo) = next(iter(fz.items()))
+            rp = rp or fp
+
     name_concepts = find_concepts(item.name) + find_concepts(item.brand)
     item_concepts = name_concepts or find_concepts(item.description)
     item_parents = {p for p, _ in item_concepts}
+    item_fz = fuzzy_children(item.name, item.brand)
     concept_score = None
 
-    if rp and item_parents:
-        if rp not in item_parents:
-            _exclude(r, f'物品種類不同（協尋：{rc or rp}／拾獲：{"、".join(sorted(item_parents))}）')
-            return r
+    # 只有「確定」的上位詞不同才排除；錯字推測出來的不排除
+    if rp and item_parents and rp not in item_parents:
+        _exclude(r, f'物品種類不同（協尋：{rc or rc_fuzzy or rp}／拾獲：{"、".join(sorted(item_parents))}）')
+        return r
+
+    if rp and (rp in item_parents or any(v[0] == rp for v in item_fz.values())):
         item_children = {c for p, c in item_concepts if p == rp and c}
+        item_fuzzy = set() if item_children else {c for c, v in item_fz.items() if v[0] == rp}
         if rc:
             if item_children and rc not in item_children:
                 _exclude(r, f'下位詞互斥（協尋：{rc}／拾獲：{"、".join(sorted(item_children))}）')
@@ -321,9 +358,23 @@ def rule_match(report, item, lenient=False):
             if rc in item_children:
                 concept_score = 1.0
                 r.reasons.append(f'名稱相同：{rc}')
+            elif rc in item_fuzzy:
+                concept_score = 0.95
+                r.reasons.append(f'名稱相近：拾獲物的「{item_fz[rc][1]}」可能是「{rc}」')
+            elif item_fuzzy:
+                concept_score = 0.5
             else:
                 concept_score = 0.7
                 r.reasons.append(f'拾獲物為上位詞「{rp}」，可能包含「{rc}」')
+        elif rc_fuzzy:
+            if rc_fuzzy in item_children or rc_fuzzy in item_fuzzy:
+                concept_score = 0.95
+                r.reasons.append(f'名稱相近：「{typo}」可能是「{rc_fuzzy}」')
+            elif item_children or item_fuzzy:
+                concept_score = 0.4
+                r.reasons.append(f'「{typo}」可能是「{rc_fuzzy}」，與拾獲物不同')
+            else:
+                concept_score = 0.7
         else:
             if item_children:
                 concept_score = 0.9

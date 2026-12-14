@@ -151,7 +151,7 @@
     {% set f = form if active == 'register' else {} %}
     <section class="tab-pane fade panel {{ 'show active' if active == 'register' }}" id="pane-register" role="tabpanel">
       <h2>{{ _('登記拾獲物品') }}</h2>
-      <form method="post" action="{{ url_for('register') }}" enctype="multipart/form-data" class="row g-3" data-photo-form>
+      <form method="post" action="{{ url_for('register') }}" enctype="multipart/form-data" class="row g-3" data-photo-form data-confirm="{{ _('登記拾獲物品') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="col-md-6"><label>{{ _('物品名稱') }}</label>
           <input class="form-control" name="name" value="{{ f.get('name', '') }}" placeholder="{{ _('例：柴犬、黑色原子筆') }}" required></div>
@@ -187,7 +187,7 @@
       <h2>{{ _('失主協尋登記') }}</h2>
       <p class="text-muted">{{ _('送出並確認 Email 後，系統會立即與已公告物品比對；之後若有新物品經管理員核可公告且總吻合度達 {threshold}%，會自動寄信通知你。', threshold=threshold) }}
         {{ _('「核心名稱」可填上位詞（如：狗、筆）或下位詞（如：柴犬、原子筆）；顏色留白時不會用顏色排除任何物品。') }}</p>
-      <form method="post" action="{{ url_for('lost') }}" enctype="multipart/form-data" class="row g-3" data-photo-form>
+      <form method="post" action="{{ url_for('lost') }}" enctype="multipart/form-data" class="row g-3" data-photo-form data-confirm="{{ _('失主協尋登記') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="col-md-6"><label>{{ _('姓名') }}</label>
           <input class="form-control" name="owner" maxlength="100" value="{{ lf.get('owner', '') }}" required></div>
@@ -199,7 +199,7 @@
             {% for c in categories %}<option value="{{ c }}" {% if lf.get('category') == c %}selected{% endif %}>{{ _(c) }}</option>{% endfor %}
           </select></div>
         <div class="col-md-4"><label>{{ _('物品核心名稱') }}</label>
-          <input class="form-control" name="core_name" maxlength="80" value="{{ lf.get('core_name', '') }}" placeholder="{{ _('例：狗、筆、柴犬') }}" required></div>
+          <input class="form-control" name="core_name" maxlength="80" value="{{ lf.get('core_name', '') }}" placeholder="{{ _('例：狗、筆') }}" required></div>
         <div class="col-md-4"><label>{{ _('顏色（選填）') }}</label>
           <input class="form-control" name="color" maxlength="40" value="{{ lf.get('color', '') }}" placeholder="{{ _('例：白色') }}"></div>
         <div class="col-md-4"><label>{{ _('品牌／品種（選填）') }}</label>
@@ -244,7 +244,8 @@
         <h3>{{ _('我要認領') }}</h3>
       {% endif %}
       <p>{{ _('請提供兩項不同特徵，僅供管理員核對；送出後請到信箱點確認連結，申請才會成立。') if email_verify else _('請提供兩項不同特徵，僅供管理員核對；審核結果會寄到你的 Email。') }}</p>
-      <form method="post" action="{{ url_for('claim', item_id=item.id) }}" class="row g-2">
+      <form method="post" action="{{ url_for('claim', item_id=item.id) }}" class="row g-2"
+            data-confirm="{{ _('認領申請') }}" data-confirm-item="{{ item.public_name }}（{{ item.code }}）">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="col-md-6"><input class="form-control" name="claimant" placeholder="{{ _('姓名') }}" required></div>
         <div class="col-md-6"><input class="form-control" name="email" type="email" placeholder="Email" required>
@@ -374,6 +375,24 @@
   </div>
 </div>
 
+{# 送出前確認視窗（三個表單共用） #}
+<div class="modal fade" id="confirmModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title" id="confirmTitle"></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="close"></button></div>
+      <div class="modal-body">
+        <p class="text-muted mb-2">{{ _('請確認以下資料是否正確，確認後才會送出。') }}</p>
+        <table class="table table-sm mb-0"><tbody id="confirmBody"></tbody></table>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ _('返回修改') }}</button>
+        <button type="button" class="btn btn-primary" id="confirmSubmit">{{ _('確認送出') }}</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script>
   // 支援以 #register、#lost 等網址錨點直接開啟對應頁籤
@@ -397,6 +416,59 @@
       if (required && count === 0) { e.preventDefault(); alert({{ _('請上傳至少一張照片')|tojson }}); }
       else if (count > 3) { e.preventDefault(); alert({{ _('最多只能上傳 3 張照片')|tojson }}); }
     });
+  });
+
+  // 送出前跳出確認視窗，列出所有填寫的資料
+  const confirmModal = new bootstrap.Modal(document.getElementById('confirmModal'));
+  const confirmBody = document.getElementById('confirmBody');
+  const confirmBtn = document.getElementById('confirmSubmit');
+  const EMPTY = {{ _('（未填）')|tojson }};
+  const PHOTO = {{ _('照片')|tojson }};
+  const ITEM = {{ _('物品')|tojson }};
+  let pendingForm = null;
+  const labelOf = el => {
+    const label = el.closest('div') && el.closest('div').querySelector('label');
+    const text = label ? label.textContent : (el.placeholder || el.name);
+    return text.replace(/（[^）]*）|\([^)]*\)/g, '').replace(/[，,].*$/, '').trim();
+  };
+  const addRow = (name, value) => {
+    const tr = document.createElement('tr');
+    const th = document.createElement('th'); th.className = 'text-nowrap'; th.style.width = '38%'; th.textContent = name;
+    const td = document.createElement('td'); td.style.whiteSpace = 'pre-wrap';
+    td.textContent = value || EMPTY; if (!value) td.classList.add('text-muted');
+    tr.append(th, td); confirmBody.append(tr);
+  };
+  document.querySelectorAll('form[data-confirm]').forEach(form => {
+    form.addEventListener('submit', e => {
+      if (e.defaultPrevented || form.dataset.confirmed) return;
+      e.preventDefault();
+      confirmBody.textContent = '';
+      document.getElementById('confirmTitle').textContent = form.dataset.confirm;
+      if (form.dataset.confirmItem) addRow(ITEM, form.dataset.confirmItem);
+      const photos = [];
+      form.querySelectorAll('input, select, textarea').forEach(el => {
+        if (!el.name || el.type === 'hidden' || el.type === 'checkbox' || el.type === 'submit') return;
+        if (el.type === 'file') { photos.push(...[...el.files].map(f => f.name)); return; }
+        let value = el.tagName === 'SELECT' ? el.options[el.selectedIndex].text : el.value.trim();
+        if (el.type === 'datetime-local') value = value.replace('T', ' ');
+        addRow(labelOf(el), value);
+      });
+      if (form.querySelector('input[type=file]')) addRow(PHOTO, photos.length ? photos.length + '：' + photos.join('、') : '');
+      pendingForm = form;
+      confirmBtn.disabled = false;
+      confirmModal.show();
+    });
+  });
+  confirmBtn.addEventListener('click', () => {
+    if (!pendingForm) return;
+    confirmBtn.disabled = true;  // 避免連點重複送出
+    pendingForm.dataset.confirmed = '1';
+    pendingForm.submit();
+  });
+  // 按瀏覽器「上一頁」回來時，恢復成需要再確認一次
+  window.addEventListener('pageshow', () => {
+    document.querySelectorAll('form[data-confirm]').forEach(f => delete f.dataset.confirmed);
+    confirmBtn.disabled = false;
   });
 </script>
 </body>

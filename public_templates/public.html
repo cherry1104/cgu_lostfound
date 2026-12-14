@@ -426,6 +426,10 @@
   const PHOTO = {{ _('照片')|tojson }};
   const ITEM = {{ _('物品')|tojson }};
   let pendingForm = null;
+  let previewUrls = [];
+  document.getElementById('confirmModal').addEventListener('hidden.bs.modal', () => {
+    previewUrls.forEach(u => URL.revokeObjectURL(u)); previewUrls = [];
+  });
   const labelOf = el => {
     const label = el.closest('div') && el.closest('div').querySelector('label');
     const text = label ? label.textContent : (el.placeholder || el.name);
@@ -437,6 +441,7 @@
     const td = document.createElement('td'); td.style.whiteSpace = 'pre-wrap';
     td.textContent = value || EMPTY; if (!value) td.classList.add('text-muted');
     tr.append(th, td); confirmBody.append(tr);
+    return td;
   };
   document.querySelectorAll('form[data-confirm]').forEach(form => {
     form.addEventListener('submit', e => {
@@ -448,12 +453,27 @@
       const photos = [];
       form.querySelectorAll('input, select, textarea').forEach(el => {
         if (!el.name || el.type === 'hidden' || el.type === 'checkbox' || el.type === 'submit') return;
-        if (el.type === 'file') { photos.push(...[...el.files].map(f => f.name)); return; }
+        if (el.type === 'file') { photos.push(...el.files); return; }
         let value = el.tagName === 'SELECT' ? el.options[el.selectedIndex].text : el.value.trim();
         if (el.type === 'datetime-local') value = value.replace('T', ' ');
         addRow(labelOf(el), value);
       });
-      if (form.querySelector('input[type=file]')) addRow(PHOTO, photos.length ? photos.length + '：' + photos.join('、') : '');
+      if (form.querySelector('input[type=file]')) {
+        if (!photos.length) addRow(PHOTO, '');
+        else {
+          // 直接顯示照片縮圖（只在瀏覽器裡預覽，還沒有上傳）
+          const td = addRow(PHOTO, ' ');
+          td.textContent = '';
+          photos.forEach(file => {
+            const url = URL.createObjectURL(file);
+            previewUrls.push(url);
+            const img = document.createElement('img');
+            img.src = url; img.alt = file.name; img.title = file.name;
+            img.style.cssText = 'width:110px;height:110px;object-fit:cover;border-radius:6px;margin:0 6px 6px 0';
+            td.append(img);
+          });
+        }
+      }
       pendingForm = form;
       confirmBtn.disabled = false;
       confirmModal.show();
